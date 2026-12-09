@@ -1,0 +1,44 @@
+{
+  "nome": "Piloto mobile Atlas 30 m²",
+  "cliente": "Cliente demonstrativo",
+  "evento": "Feira demonstrativa",
+  "largura": 5,
+  "profundidade": 6,
+  "altura": 4,
+  "area": 30,
+  "faces_abertas": [
+    "frente",
+    "direita"
+  ],
+  "materiais": [
+    "ACM",
+    "MDF",
+    "metalon"
+  ],
+  "ambientes": [
+    "depósito",
+    "atendimento",
+    "reunião"
+  ],
+  "itens": [
+    "piso",
+    "paredes",
+    "testeira",
+    "balcao",
+    "deposito",
+    "mesas",
+    "cadeiras",
+    "tv",
+    "led",
+    "expositor",
+    "jardim"
+  ],
+  "cores": {
+    "principal": "#164D96",
+    "secundaria": "#F5F5F5",
+    "contraste": "#17202A"
+  },
+  "logos": [],
+  "iluminacao": "LED na testeira e iluminação ambiente",
+  "observacoes": "Piloto público sem dados de clientes; duas mesas com quatro lugares."
+}
