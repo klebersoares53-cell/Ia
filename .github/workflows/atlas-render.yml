@@ -162,10 +162,24 @@ jobs:
             for name,loc,power,size in [('Luz principal',(w+3,-4,h+5),1800,5),('Luz difusa',(-3,d/2,h+4),1200,5),('Contraluz',(w/2,d+3,h+5),1400,4)]:
                 bpy.ops.object.light_add(type='AREA',location=loc);light=bpy.context.object;light.name=name;light.data.energy=power;light.data.shape='DISK';light.data.size=size;aim(light,(w/2,d/2,h/2));move(light)
             bpy.ops.object.camera_add(location=(w+max(w,d)*.9,-max(w,d)*1.15,h+max(w,d)*.65));camera=bpy.context.object;camera.name='Perspectiva frente-direita';aim(camera,(w/2,d/2,h*.45));camera.data.type='ORTHO';camera.data.ortho_scale=max(w,d,h)*1.55;scene.camera=camera;move(camera)
-            scene.render.engine='CYCLES';scene.cycles.samples=32;scene.cycles.use_denoising=False;scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
+            inv=camera.rotation_euler.to_quaternion().inverted()
+            corners=[inv @ (Vector((x,y,z))-camera.location) for x in (0,w) for y in (0,d) for z in (0,h)]
+            camera.data.ortho_scale=1.16*max(2*max(abs(v.x) for v in corners),2*max(abs(v.y) for v in corners)*1600/900)
+            scene.render.engine='CYCLES';scene.cycles.samples=48;scene.cycles.use_denoising=False;scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
             scene.world=bpy.data.worlds.new('Estúdio') if not scene.world else scene.world;scene.world.use_nodes=True;scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value=.35
             out.parent.mkdir(parents=True,exist_ok=True);scene.render.filepath=str(out.with_suffix('.png'));scene.render.image_settings.file_format='PNG';bpy.ops.wm.save_as_mainfile(filepath=str(out))
-            if len(args)==3: bpy.ops.render.render(write_still=True)
+            if len(args)==3:
+                status={'engine':'CYCLES','fallback':False}
+                try:
+                    bpy.ops.render.render(write_still=True)
+                    if not out.with_suffix('.png').is_file(): raise RuntimeError('Render não gravado')
+                except RuntimeError as error:
+                    print('Cycles indisponível; tentando visualização Workbench:',error)
+                    status={'engine':'BLENDER_WORKBENCH','fallback':True,'reason':str(error)}
+                    scene.render.engine='BLENDER_WORKBENCH'
+                    scene.display.shading.light='STUDIO';scene.display.shading.color_type='MATERIAL';scene.display.shading.show_shadows=True
+                    bpy.ops.render.render(write_still=True)
+                out.with_name('render-status.json').write_text(json.dumps(status,ensure_ascii=False),encoding='utf8')
         if __name__=='__main__': main()
 
         ATLAS_SOURCE_END
@@ -198,7 +212,7 @@ jobs:
             def rgb(v):
                 v=v/255.; return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
             def matid(name): return 'M_'+re.sub('[^a-zA-Z0-9_]','_',name)
-            lines=['#usda 1.0','( defaultPrim = "Atlas" metersPerUnit = 1 upAxis = "Y" )','def Xform "Atlas" {',' def Scope "Materials" {']
+            lines=['#usda 1.0','(','    defaultPrim = "Atlas"','    metersPerUnit = 1','    upAxis = "Y"',')','def Xform "Atlas" {',' def Scope "Materials" {']
             for key in dict.fromkeys(p[1] for p in parts):
                 c=next(p[2] for p in parts if p[1]==key); mid=matid(key)
                 lines += [f'  def Material "{mid}" {{',f'   token outputs:surface.connect = </Atlas/Materials/{mid}/P.outputs:surface>','   def Shader "P" {','    uniform token info:id = "UsdPreviewSurface"',f'    color3f inputs:diffuseColor = ({", ".join(f(rgb(v)) for v in c[:3])})','    float inputs:roughness = 0.45','    float inputs:metallic = 0','    token outputs:surface','   }','  }']
@@ -232,13 +246,40 @@ jobs:
         Path('saida/briefing.json').write_text(json.dumps(b,ensure_ascii=False),encoding='utf8')
         PYTHON
         "$RUNNER_TEMP/atlas-venv/bin/python" atlas-runtime/atlas.py saida/briefing.json --out saida
-        blender --background --factory-startup --python-exit-code 1 --python atlas-runtime/blender_scene.py -- saida/scene.json saida/estande.blend --render
-        test -s saida/estande.blend && test -s saida/estande.png
         "$RUNNER_TEMP/atlas-venv/bin/python" atlas-runtime/mobile_export.py saida/scene.json --out saida
+    - name: Modelar e renderizar no Blender
+      run: |
+        set -euo pipefail
+        blender --background --factory-startup --python-exit-code 1 --python atlas-runtime/blender_scene.py -- saida/scene.json saida/estande.blend --render
+    - name: Validar arquivos de entrega
+      run: |
+        set -euo pipefail
+        python3 - <<'PYTHON'
+        import json, zipfile, struct, hashlib
+        from pathlib import Path
+        p=Path('saida')
+        names=['scene.json','briefing.json','memorial.md','estande.blend','estande.png','estande.glb','estande.usdz','render-status.json']
+        for n in names:
+            if not (p/n).is_file() or not (p/n).stat().st_size: raise RuntimeError('Arquivo ausente ou vazio: '+n)
+        with (p/'estande.blend').open('rb') as f: assert f.read(7)==b'BLENDER'
+        with (p/'estande.png').open('rb') as f:
+            assert f.read(8)==b'\x89PNG\r\n\x1a\n'
+            f.read(8); assert struct.unpack('>II',f.read(8))==(1600,900)
+        with (p/'estande.glb').open('rb') as f:
+            magic,version,size=struct.unpack('<4sII',f.read(12)); assert magic==b'glTF' and version==2 and size==(p/'estande.glb').stat().st_size
+        with zipfile.ZipFile(p/'estande.usdz') as z:
+            assert z.testzip() is None and all(i.compress_type==zipfile.ZIP_STORED for i in z.infolist())
+            for i in z.infolist():
+                with (p/'estande.usdz').open('rb') as f:
+                    f.seek(i.header_offset+26); a,b=struct.unpack('<HH',f.read(4)); assert (i.header_offset+30+a+b)%64==0
+        manifest={n:{'bytes':(p/n).stat().st_size,'sha256':hashlib.sha256((p/n).read_bytes()).hexdigest()} for n in names}
+        (p/'validacao.json').write_text(json.dumps(manifest,indent=2),encoding='utf8')
+        PYTHON
     - name: Arquivos do projeto
+      if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
       with:
         name: atlas-projeto-${{ github.run_id }}
         path: saida/
-        if-no-files-found: error
+        if-no-files-found: warn
         retention-days: 3
