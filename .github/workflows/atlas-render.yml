@@ -162,7 +162,7 @@ jobs:
             for name,loc,power,size in [('Luz principal',(w+3,-4,h+5),1800,5),('Luz difusa',(-3,d/2,h+4),1200,5),('Contraluz',(w/2,d+3,h+5),1400,4)]:
                 bpy.ops.object.light_add(type='AREA',location=loc);light=bpy.context.object;light.name=name;light.data.energy=power;light.data.shape='DISK';light.data.size=size;aim(light,(w/2,d/2,h/2));move(light)
             bpy.ops.object.camera_add(location=(w+max(w,d)*.9,-max(w,d)*1.15,h+max(w,d)*.65));camera=bpy.context.object;camera.name='Perspectiva frente-direita';aim(camera,(w/2,d/2,h*.45));camera.data.type='ORTHO';camera.data.ortho_scale=max(w,d,h)*1.55;scene.camera=camera;move(camera)
-            scene.render.engine='CYCLES';scene.cycles.samples=32;scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
+            scene.render.engine='CYCLES';scene.cycles.samples=32;scene.cycles.use_denoising=False;scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
             scene.world=bpy.data.worlds.new('Estúdio') if not scene.world else scene.world;scene.world.use_nodes=True;scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value=.35
             out.parent.mkdir(parents=True,exist_ok=True);scene.render.filepath=str(out.with_suffix('.png'));scene.render.image_settings.file_format='PNG';bpy.ops.wm.save_as_mainfile(filepath=str(out))
             if len(args)==3: bpy.ops.render.render(write_still=True)
