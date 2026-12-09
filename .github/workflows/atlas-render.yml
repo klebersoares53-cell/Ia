@@ -3,6 +3,7 @@ name: Atlas 3D AI — Blender Cloud
   push:
     paths:
       - '.github/workflows/atlas-render.yml'
+      - 'requests/briefing.json'
   workflow_dispatch:
     inputs:
       briefing:
@@ -13,13 +14,18 @@ name: Atlas 3D AI — Blender Cloud
 permissions:
   contents: read
 concurrency:
-  group: atlas-render
+  group: atlas-render-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   render:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+    - name: Obter pedido do ChatGPT
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+        fetch-depth: 1
     - name: Instalar Blender e exportadores livres
       run: |-
         sudo apt-get update
@@ -30,6 +36,7 @@ jobs:
         "$RUNNER_TEMP/atlas-venv/bin/python" -c "import trimesh, numpy"
     - name: Gerar cena, render e arquivos móveis
       env:
+        ATLAS_EVENT: ${{ github.event_name }}
         BRIEFING_JSON: >-
           ${{ inputs.briefing || '{"nome":"Piloto Atlas 30 m²","cliente":"Cliente demonstrativo","evento":"Feira demonstrativa","largura":5,"profundidade":6,"altura":4,"area":30,"faces_abertas":["frente","direita"],"materiais":["ACM","MDF","metalon"],"ambientes":["depósito","atendimento","reunião"],"itens":["piso","paredes","testeira","balcao","deposito","mesas","cadeiras","tv","led","expositor","jardim"],"cores":{"principal":"#164D96","secundaria":"#F5F5F5","contraste":"#17202A"},"logos":[],"iluminacao":"LED na testeira e iluminação ambiente","observacoes":"Depósito 2 x 1,5 m; duas mesas de quatro lugares; conceito de estudo, sem aprovação técnica."}' }}
       run: |
@@ -215,7 +222,11 @@ jobs:
         "$RUNNER_TEMP/atlas-venv/bin/python" - <<'PYTHON'
         import os,json
         from pathlib import Path
-        b=json.loads(os.environ['BRIEFING_JSON'])
+        p=Path('requests/briefing.json')
+        b=json.loads(p.read_text(encoding='utf8') if os.environ['ATLAS_EVENT']=='push' and p.is_file() else os.environ['BRIEFING_JSON'])
+        if not isinstance(b,dict): raise ValueError('Briefing deve ser objeto JSON')
+        # Somente demonstrações sem informações confidenciais em repositório público.
+        b['cliente']='Cliente demonstrativo'; b['evento']='Feira demonstrativa'; b['logos']=[]
         if any(type(b.get(k)) not in (float,int) or not 0<b[k]<=30 for k in ('largura','profundidade','altura')):
             raise ValueError('Limite do serviço: 30 m por dimensão')
         Path('saida/briefing.json').write_text(json.dumps(b,ensure_ascii=False),encoding='utf8')
