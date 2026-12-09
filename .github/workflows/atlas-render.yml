@@ -23,9 +23,11 @@ jobs:
     - name: Instalar Blender e exportadores livres
       run: |-
         sudo apt-get update
-        sudo apt-get install -y blender python3-trimesh python3-numpy
+        sudo apt-get install -y blender python3-venv
+        python3 -m venv "$RUNNER_TEMP/atlas-venv"
+        "$RUNNER_TEMP/atlas-venv/bin/python" -m pip install 'numpy<2' 'trimesh==4.6.8'
         blender --version
-        /usr/bin/python3 -c "import trimesh, numpy"
+        "$RUNNER_TEMP/atlas-venv/bin/python" -c "import trimesh, numpy"
     - name: Gerar cena, render e arquivos móveis
       env:
         BRIEFING_JSON: >-
@@ -210,7 +212,7 @@ jobs:
             p=argparse.ArgumentParser();p.add_argument('scene');p.add_argument('--out',required=True);a=p.parse_args();export(a.scene,a.out)
 
         ATLAS_SOURCE_END
-        /usr/bin/python3 - <<'PYTHON'
+        "$RUNNER_TEMP/atlas-venv/bin/python" - <<'PYTHON'
         import os,json
         from pathlib import Path
         b=json.loads(os.environ['BRIEFING_JSON'])
@@ -218,10 +220,10 @@ jobs:
             raise ValueError('Limite do serviço: 30 m por dimensão')
         Path('saida/briefing.json').write_text(json.dumps(b,ensure_ascii=False),encoding='utf8')
         PYTHON
-        /usr/bin/python3 atlas-runtime/atlas.py saida/briefing.json --out saida
+        "$RUNNER_TEMP/atlas-venv/bin/python" atlas-runtime/atlas.py saida/briefing.json --out saida
         blender --background --factory-startup --python-exit-code 1 --python atlas-runtime/blender_scene.py -- saida/scene.json saida/estande.blend --render
         test -s saida/estande.blend && test -s saida/estande.png
-        /usr/bin/python3 atlas-runtime/mobile_export.py saida/scene.json --out saida
+        "$RUNNER_TEMP/atlas-venv/bin/python" atlas-runtime/mobile_export.py saida/scene.json --out saida
     - name: Arquivos do projeto
       uses: actions/upload-artifact@v4
       with:
