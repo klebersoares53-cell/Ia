@@ -1,0 +1,231 @@
+name: Atlas 3D AI — Blender Cloud
+'on':
+  push:
+    paths:
+      - '.github/workflows/atlas-render.yml'
+  workflow_dispatch:
+    inputs:
+      briefing:
+        description: Briefing Atlas em JSON (use o piloto ou cole seu briefing)
+        required: true
+        type: string
+        default: '{"nome":"Piloto Atlas 30 m²","cliente":"Cliente demonstrativo","evento":"Feira demonstrativa","largura":5,"profundidade":6,"altura":4,"area":30,"faces_abertas":["frente","direita"],"materiais":["ACM","MDF","metalon"],"ambientes":["depósito","atendimento","reunião"],"itens":["piso","paredes","testeira","balcao","deposito","mesas","cadeiras","tv","led","expositor","jardim"],"cores":{"principal":"#164D96","secundaria":"#F5F5F5","contraste":"#17202A"},"logos":[],"iluminacao":"LED na testeira e iluminação ambiente","observacoes":"Depósito 2 x 1,5 m; duas mesas de quatro lugares; conceito de estudo, sem aprovação técnica."}'
+permissions:
+  contents: read
+concurrency:
+  group: atlas-render
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - name: Instalar Blender e exportadores livres
+      run: |-
+        sudo apt-get update
+        sudo apt-get install -y blender python3-trimesh python3-numpy
+        blender --version
+        /usr/bin/python3 -c "import trimesh, numpy"
+    - name: Gerar cena, render e arquivos móveis
+      env:
+        BRIEFING_JSON: >-
+          ${{ inputs.briefing || '{"nome":"Piloto Atlas 30 m²","cliente":"Cliente demonstrativo","evento":"Feira demonstrativa","largura":5,"profundidade":6,"altura":4,"area":30,"faces_abertas":["frente","direita"],"materiais":["ACM","MDF","metalon"],"ambientes":["depósito","atendimento","reunião"],"itens":["piso","paredes","testeira","balcao","deposito","mesas","cadeiras","tv","led","expositor","jardim"],"cores":{"principal":"#164D96","secundaria":"#F5F5F5","contraste":"#17202A"},"logos":[],"iluminacao":"LED na testeira e iluminação ambiente","observacoes":"Depósito 2 x 1,5 m; duas mesas de quatro lugares; conceito de estudo, sem aprovação técnica."}' }}
+      run: |
+        set -euo pipefail
+        mkdir -p atlas-runtime saida
+        cat > atlas-runtime/atlas.py <<'ATLAS_SOURCE_END'
+        """Atlas 3D AI — layout paramétrico, somente biblioteca padrão Python."""
+        import argparse,json,math,re
+        from pathlib import Path
+        SUPPORTED=set('piso paredes testeira balcao deposito mesas cadeiras tv led expositor jardim'.split())
+        def generate(b):
+            for key in ('nome','cliente','evento','largura','profundidade','altura','faces_abertas','itens'):
+                if key not in b: raise ValueError('Campo obrigatório: '+key)
+            for key in ('nome','cliente','evento'):
+                if not isinstance(b[key],str) or not b[key].strip(): raise ValueError('Texto obrigatório: '+key)
+            for key in ('largura','profundidade','altura'):
+                if type(b[key]) not in (int,float) or not math.isfinite(b[key]) or not 0 < b[key] <= 100: raise ValueError('Medida inválida: '+key)
+            w,d,h=(b[k] for k in ('largura','profundidade','altura'))
+            if 'area' in b and (type(b['area']) not in (int,float) or not math.isfinite(b['area']) or abs(b['area']-w*d)>.01): raise ValueError('Área incompatível com medidas')
+            faces=b['faces_abertas']; items=b['itens']
+            if not isinstance(faces,list) or not all(isinstance(i,str) for i in faces) or len(faces)!=2 or set(faces)!={'frente','direita'}: raise ValueError('MVP suporta apenas frente e direita abertas')
+            if not isinstance(items,list) or not all(isinstance(i,str) for i in items): raise ValueError('Itens devem ser uma lista de identificadores')
+            unknown=set(items)-SUPPORTED
+            if unknown: raise ValueError('Itens sem suporte: '+', '.join(sorted(unknown)))
+            if w<5 or d<6 or h<3: raise ValueError('Este layout exige no mínimo 5 x 6 m e 3 m de altura; solicite revisão.')
+            colors={'principal':'#164D96','secundaria':'#F5F5F5','contraste':'#17202A'}
+            colors.update(b.get('cores',{}))
+            if not all(isinstance(v,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',v) for v in colors.values()): raise ValueError('Cor inválida')
+            colors.update({'vidro':'#434D59','verde':'#47794B','luz':'#E4F5FF','tela':'#111827','madeira':'#A67852'})
+            o=[]; base=.10 if 'piso' in items else 0
+            def box(n,g,x,y,z,sx,sy,sz,mat,shape='box'):
+                if min(sx,sy,sz)<=0 or x-sx/2<-.00001 or y-sy/2<-.00001 or x+sx/2>w+.00001 or y+sy/2>d+.00001 or z-sz/2<-.00001 or z+sz/2>h+.00001: raise ValueError('Objeto fora do volume: '+n)
+                o.append({'nome':n,'colecao':g,'centro':[round(v,5) for v in (x,y,z)],'dimensoes':[round(v,5) for v in (sx,sy,sz)],'material':mat,'forma':shape})
+            wall_h=min(3.0,h-base-.45)
+            if 'piso' in items: box('Piso elevado','01 Piso',w/2,d/2,.05,w,d,.10,'secundaria')
+            if 'paredes' in items:
+                box('Parede esquerda','02 Estrutura',.06,(d-.12)/2,base+wall_h/2,.12,d-.12,wall_h,'secundaria')
+                box('Parede fundo','02 Estrutura',w/2,d-.06,base+wall_h/2,w,.12,wall_h,'secundaria')
+            if 'testeira' in items:
+                box('Testeira frontal','03 Comunicação',w/2,.22,h-.25,w,.32,.5,'principal')
+                box('Testeira lateral','03 Comunicação',w-.16,(d+.38)/2,h-.25,.32,d-.38,.5,'principal')
+                for x,y,n in [(.16,.22,'Pilar frontal esquerdo'),(w-.16,.22,'Pilar frontal direito'),(w-.16,d-.22,'Pilar traseiro direito')]:
+                    box(n,'02 Estrutura',x,y,(h-.5+base)/2,.22,.22,h-.5-base,'contraste')
+                box('Faixa LED frontal','04 Iluminação',w/2,.052,h-.43,w-.35,.016,.035,'luz')
+            if 'deposito' in items:
+                # 2 x 1.5 externos, abertura frontal 0.8 m
+                x0=.22;y0=d-1.72; t=.08; ht=2.35
+                for n,x,y,sx,sy in [('esquerda',x0+t/2,y0+.75,t,1.5),('direita',x0+2-t/2,y0+.75,t,1.5),('fundo',x0+1,y0+1.5-t/2,2-2*t,t),('frente A',x0+.33,y0+t/2,.5,t),('frente B',x0+1.67,y0+t/2,.5,t)]:
+                    box('Depósito '+n,'05 Depósito',x,y,base+ht/2,sx,sy,ht,'contraste')
+            if 'balcao' in items:
+                box('Corpo balcão','06 Atendimento',1.05,1.05,base+.48,1.45,.56,.96,'principal');box('Tampo balcão','06 Atendimento',1.05,1.05,base+.99,1.52,.62,.06,'madeira')
+            for k,cy in enumerate((2.02,d-1.93),1):
+                cx=w-1.47
+                if 'mesas' in items:
+                    box(f'Mesa {k} tampo','07 Reunião',cx,cy,base+.74,.86,.86,.055,'madeira','cylinder');box(f'Mesa {k} base','07 Reunião',cx,cy,base+.35,.15,.15,.70,'contraste','cylinder')
+                if 'cadeiras' in items:
+                    for j,(dx,dy) in enumerate(((.71,0),(-.71,0),(0,.71),(0,-.71)),1):
+                        x,y=cx+dx,cy+dy; prefix=f'Cadeira {k}.{j}'
+                        box(prefix+' assento','07 Reunião',x,y,base+.45,.42,.42,.08,'secundaria')
+                        # pedestal and outward backrest (toward table when seated)
+                        box(prefix+' base','07 Reunião',x,y,base+.20,.16,.16,.40,'contraste')
+                        bx,by=x+dx/.71*.17,y+dy/.71*.17
+                        box(prefix+' encosto','07 Reunião',bx,by,base+.68,.07 if dx else .42,.07 if dy else .42,.42,'secundaria')
+            if 'tv' in items: box('TV 65 pol aproximada','03 Comunicação',w-1.55,d-.19,base+1.75,1.44,.08,.81,'tela')
+            if 'led' in items: box('Painel LED','03 Comunicação',.15,3.8,base+1.8,.05,.75,1.05,'tela')
+            if 'expositor' in items:
+                for i in range(3): box(f'Expositor prateleira {i+1}','08 Exposição',.40,2.95,base+.32+i*.45,.55,.9,.05,'madeira')
+                box('Expositor suporte','08 Exposição',.18,2.95,base+.75,.08,.9,1.5,'contraste')
+            if 'jardim' in items: box('Jardim vertical conceitual','08 Exposição',.16,1.55,base+1.7,.12,.65,1.35,'verde')
+            warnings=['Estudo conceitual; pilares/testeiras não têm dimensionamento estrutural.','Validar acessibilidade, circulação, elétrica, normas e manual da feira.','Materiais representados por cores; sem detalhamento de fabricação.','Logos, texturas e marcas não são incorporados automaticamente.','Iluminação e observações livres exigem revisão manual.']
+            if 'deposito' in items: warnings.append('Depósito com abertura representada, sem folha de porta; validar largura e circulação.')
+            return {'versao':'0.1.0','unidades':'metros','briefing':b,'volume':[w,d,h],'materiais':colors,'objetos':o,'quantitativos':{'area_bruta_m2':w*d,'piso_m2':w*d if 'piso' in items else 0,'paredes_perimetrais_face_m2':round((w+d-.12)*wall_h,2) if 'paredes' in items else 0,'mesas':2 if 'mesas' in items else 0,'cadeiras':8 if 'cadeiras' in items else 0,'componentes_geometricos':len(o)},'avisos':warnings}
+        def memorial(s):
+            b=s['briefing']; q=s['quantitativos']; lines=[f"# {b['nome']} — Atlas 3D AI",f"Cliente: {b['cliente']} | Evento: {b['evento']}",f"Dimensões: {b['largura']} × {b['profundidade']} m; altura {b['altura']} m; faces abertas: {', '.join(b['faces_abertas'])}.","\n## Materiais solicitados",', '.join(b.get('materiais',[])) or 'Não especificados',"\n## Elementos e dimensões (m)"]
+            lines += [f"- {a['nome']}: {' × '.join(map(str,a['dimensoes']))}" for a in s['objetos']]
+            lines += ['\n## Quantitativos preliminares']+[f'- {k}: {v}' for k,v in q.items()]
+            lines += ['\n## Checklist de montagem','- [ ] Conferir implantação, limites e circulação.','- [ ] Aprovar estrutura, ancoragem e cargas com responsável técnico.','- [ ] Validar materiais, acabamento, marcas e elétrica.','- [ ] Conferir logística, proteção de piso e regras do evento.','- [ ] Aprovar projeto executivo antes de fabricar.','\n## Observações e limitações',b.get('observacoes',''),b.get('iluminacao','')]+['- '+a for a in s['avisos']]
+            return '\n'.join(lines)+'\n'
+        def main():
+            p=argparse.ArgumentParser();p.add_argument('briefing');p.add_argument('--out',required=True);a=p.parse_args(); s=generate(json.loads(Path(a.briefing).read_text(encoding='utf-8'))); out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
+            (out/'scene.json').write_text(json.dumps(s,ensure_ascii=False,indent=2),encoding='utf-8');(out/'memorial.md').write_text(memorial(s),encoding='utf-8'); print(json.dumps(s['quantitativos'],ensure_ascii=False))
+        if __name__=='__main__': main()
+
+        ATLAS_SOURCE_END
+        cat > atlas-runtime/blender_scene.py <<'ATLAS_SOURCE_END'
+        """Execute com Blender em modo background, em cena nova."""
+        import bpy, sys, json, math
+        from pathlib import Path
+        from mathutils import Vector
+
+        def main():
+            args=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+            if len(args) not in (2,3) or (len(args)==3 and args[2]!='--render'): raise SystemExit('Uso: blender --background --factory-startup --python blender_scene.py -- scene.json novo.blend [--render]')
+            src,out=map(Path,args[:2]); out=out.resolve()
+            if out.suffix.lower()!='.blend' or out.exists(): raise ValueError('Escolha um arquivo .blend novo; não sobrescrevemos projetos.')
+            s=json.loads(src.read_text(encoding='utf-8')); w,d,h=s['volume']
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            scene=bpy.context.scene; scene.unit_settings.system='METRIC'; scene.unit_settings.length_unit='METERS'
+            def linear(v): return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
+            mats={}
+            for name,hexv in s['materiais'].items():
+                c=tuple(linear(int(hexv[i:i+2],16)/255) for i in (1,3,5))+(1,)
+                m=bpy.data.materials.new(name);m.diffuse_color=c;m.use_nodes=True
+                bs=m.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=c;bs.inputs['Roughness'].default_value=.38
+                if name=='luz': bs.inputs['Emission Color'].default_value=c;bs.inputs['Emission Strength'].default_value=3
+                mats[name]=m
+            groups={}
+            for a in s['objetos']:
+                g=a['colecao']
+                if g not in groups:
+                    groups[g]=bpy.data.collections.new(g);scene.collection.children.link(groups[g])
+                if a['forma']=='cylinder': bpy.ops.mesh.primitive_cylinder_add(vertices=48,location=a['centro'])
+                else: bpy.ops.mesh.primitive_cube_add(location=a['centro'])
+                obj=bpy.context.object;obj.name=a['nome'];obj.dimensions=a['dimensoes'];bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);obj.data.materials.append(mats[a['material']])
+                for c in list(obj.users_collection): c.objects.unlink(obj)
+                groups[g].objects.link(obj)
+            def aim(obj, target): obj.rotation_euler=(Vector(target)-obj.location).to_track_quat('-Z','Y').to_euler()
+            studio=bpy.data.collections.new('99 Apresentação');scene.collection.children.link(studio)
+            def move(obj):
+                for c in list(obj.users_collection): c.objects.unlink(obj)
+                studio.objects.link(obj)
+            bpy.ops.mesh.primitive_plane_add(size=max(w,d)*8,location=(w/2,d/2,-.015)); ground=bpy.context.object;ground.name='Fundo de apresentação (não integra estande)';ground.data.materials.append(mats['contraste']);move(ground)
+            for name,loc,power,size in [('Luz principal',(w+3,-4,h+5),1800,5),('Luz difusa',(-3,d/2,h+4),1200,5),('Contraluz',(w/2,d+3,h+5),1400,4)]:
+                bpy.ops.object.light_add(type='AREA',location=loc);light=bpy.context.object;light.name=name;light.data.energy=power;light.data.shape='DISK';light.data.size=size;aim(light,(w/2,d/2,h/2));move(light)
+            bpy.ops.object.camera_add(location=(w+max(w,d)*.9,-max(w,d)*1.15,h+max(w,d)*.65));camera=bpy.context.object;camera.name='Perspectiva frente-direita';aim(camera,(w/2,d/2,h*.45));camera.data.type='ORTHO';camera.data.ortho_scale=max(w,d,h)*1.55;scene.camera=camera;move(camera)
+            scene.render.engine='CYCLES';scene.cycles.samples=32;scene.render.resolution_x=1600;scene.render.resolution_y=900;scene.render.resolution_percentage=100
+            scene.world=bpy.data.worlds.new('Estúdio') if not scene.world else scene.world;scene.world.use_nodes=True;scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value=.35
+            out.parent.mkdir(parents=True,exist_ok=True);scene.render.filepath=str(out.with_suffix('.png'));scene.render.image_settings.file_format='PNG';bpy.ops.wm.save_as_mainfile(filepath=str(out))
+            if len(args)==3: bpy.ops.render.render(write_still=True)
+        if __name__=='__main__': main()
+
+        ATLAS_SOURCE_END
+        cat > atlas-runtime/mobile_export.py <<'ATLAS_SOURCE_END'
+        """Export scene JSON to metrically scaled GLB and USDZ, without Blender.
+        Requires numpy and trimesh (open-source). USDZ uses uncompressed USDA.
+        """
+        import argparse, json, struct, zipfile, re
+        from pathlib import Path
+        import numpy as np
+        import trimesh
+
+        def export(src, out):
+            s=json.loads(Path(src).read_text(encoding='utf8')); out=Path(out); out.mkdir(parents=True,exist_ok=True)
+            scene=trimesh.Scene(); parts=[]
+            # Convert Z-up (Atlas) to Y-up (glTF/USD); preserve right-handed axes.
+            rotation=np.array([[1,0,0,0],[0,0,1,0],[0,-1,0,0],[0,0,0,1]])
+            for i,a in enumerate(s['objetos']):
+                d=a['dimensoes']; center=a['centro']; hexv=s['materiais'][a['material']]
+                rgba=[int(hexv[k:k+2],16) for k in (1,3,5)]+[255]
+                if a['forma']=='cylinder':
+                    mesh=trimesh.creation.cylinder(radius=.5,height=1,sections=48); mesh.apply_scale(d)
+                else: mesh=trimesh.creation.box(extents=d)
+                mesh.apply_translation(center); mesh.apply_transform(rotation)
+                mesh.visual=trimesh.visual.TextureVisuals(material=trimesh.visual.material.PBRMaterial(name=a['material'],baseColorFactor=rgba,metallicFactor=0.0,roughnessFactor=.45))
+                name=f'{i:03d}_{a["nome"]}'
+                scene.add_geometry(mesh,geom_name=name,node_name=name); parts.append((mesh,a['material'],rgba))
+            (out/'estande.glb').write_bytes(scene.export(file_type='glb'))
+            def f(v): return f'{float(v):.7g}'
+            def rgb(v):
+                v=v/255.; return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
+            def matid(name): return 'M_'+re.sub('[^a-zA-Z0-9_]','_',name)
+            lines=['#usda 1.0','( defaultPrim = "Atlas" metersPerUnit = 1 upAxis = "Y" )','def Xform "Atlas" {',' def Scope "Materials" {']
+            for key in dict.fromkeys(p[1] for p in parts):
+                c=next(p[2] for p in parts if p[1]==key); mid=matid(key)
+                lines += [f'  def Material "{mid}" {{',f'   token outputs:surface.connect = </Atlas/Materials/{mid}/P.outputs:surface>','   def Shader "P" {','    uniform token info:id = "UsdPreviewSurface"',f'    color3f inputs:diffuseColor = ({", ".join(f(rgb(v)) for v in c[:3])})','    float inputs:roughness = 0.45','    float inputs:metallic = 0','    token outputs:surface','   }','  }']
+            lines += [' }']
+            for i,(m,key,_) in enumerate(parts):
+                name=f'Object_{i:03d}'; verts=', '.join('('+', '.join(map(f,v))+')' for v in m.vertices); faces=', '.join(str(int(v)) for v in m.faces.flatten()); counts=', '.join(['3']*len(m.faces)); bounds=', '.join('('+', '.join(map(f,v))+')' for v in m.bounds)
+                lines += [f' def Mesh "{name}" ( prepend apiSchemas = ["MaterialBindingAPI"] ) {{',f'  point3f[] points = [{verts}]',f'  int[] faceVertexCounts = [{counts}]',f'  int[] faceVertexIndices = [{faces}]',f'  float3[] extent = [{bounds}]','  uniform token subdivisionScheme = "none"',f'  rel material:binding = </Atlas/Materials/{matid(key)}>',' }']
+            lines += ['}']; data=('\n'.join(lines)+'\n').encode()
+            # USDZ requires stored members with payload offsets aligned to 64 bytes.
+            zi=zipfile.ZipInfo('atlas.usda'); zi.compress_type=zipfile.ZIP_STORED
+            padding=(-(30+len(zi.filename.encode())+4))%64; zi.extra=struct.pack('<HH',0xCAFE,padding)+b'\0'*padding
+            with zipfile.ZipFile(out/'estande.usdz','w') as z: z.writestr(zi,data)
+            with zipfile.ZipFile(out/'estande.usdz') as z: assert z.testzip() is None
+            check=trimesh.load(out/'estande.glb',force='scene'); assert len(check.geometry)==len(parts)
+            assert np.allclose(check.extents,[s['volume'][0],s['volume'][2],s['volume'][1]],atol=1e-4) if 'piso' in s['briefing']['itens'] and 'testeira' in s['briefing']['itens'] else True
+            print(f'{len(parts)} objetos exportados; dimensões (Y-up): {check.extents}')
+        if __name__=='__main__':
+            p=argparse.ArgumentParser();p.add_argument('scene');p.add_argument('--out',required=True);a=p.parse_args();export(a.scene,a.out)
+
+        ATLAS_SOURCE_END
+        /usr/bin/python3 - <<'PYTHON'
+        import os,json
+        from pathlib import Path
+        b=json.loads(os.environ['BRIEFING_JSON'])
+        if any(type(b.get(k)) not in (float,int) or not 0<b[k]<=30 for k in ('largura','profundidade','altura')):
+            raise ValueError('Limite do serviço: 30 m por dimensão')
+        Path('saida/briefing.json').write_text(json.dumps(b,ensure_ascii=False),encoding='utf8')
+        PYTHON
+        /usr/bin/python3 atlas-runtime/atlas.py saida/briefing.json --out saida
+        blender --background --factory-startup --python-exit-code 1 --python atlas-runtime/blender_scene.py -- saida/scene.json saida/estande.blend --render
+        test -s saida/estande.blend && test -s saida/estande.png
+        /usr/bin/python3 atlas-runtime/mobile_export.py saida/scene.json --out saida
+    - name: Arquivos do projeto
+      uses: actions/upload-artifact@v4
+      with:
+        name: atlas-projeto-${{ github.run_id }}
+        path: saida/
+        if-no-files-found: error
+        retention-days: 3
