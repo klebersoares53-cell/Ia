@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "atlas-3d-ai",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Estudos conceituais de estandes: briefing, cena, perspectivas, planta e PDF.",
   "author": {
     "name": "Atlas Tech"

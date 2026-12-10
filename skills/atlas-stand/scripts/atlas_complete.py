@@ -28,7 +28,7 @@ def project(briefing, out, *, blender='blender', brand='Atlas 3D AI', accent='#1
         digest=set()
         for f in files:
             with Image.open(f) as img:
-                if img.size!=(1600,900):
+                if img.size!=(1920,1080):
                     raise ValueError('Dimensão inesperada: '+f.name)
                 img.verify()
             digest.add(hashlib.sha256(f.read_bytes()).digest())
