@@ -1,0 +1,14 @@
+{
+  "nome": "Estudo de esquina 9 m²",
+  "cliente": "Marca Fictícia",
+  "evento": "Feira de Demonstração",
+  "largura": 3,
+  "profundidade": 3,
+  "altura": 2.8,
+  "area": 9,
+  "faces_abertas": ["frente","direita"],
+  "itens": ["piso","paredes","testeira","balcao","expositor","led"],
+  "materiais": ["painéis de acabamento claro", "laminado amadeirado", "iluminação de destaque"],
+  "quantidades": {"balcao":1,"expositor":1},
+  "cores": {"principal":"#0A535A","secundaria":"#F3EDE2","contraste":"#202C3A"}
+}

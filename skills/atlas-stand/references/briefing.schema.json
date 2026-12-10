@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "nome",
+    "cliente",
+    "evento",
+    "largura",
+    "profundidade",
+    "altura",
+    "faces_abertas",
+    "itens"
+  ],
+  "properties": {
+    "nome": {
+      "type": "string",
+      "minLength": 1
+    },
+    "cliente": {
+      "type": "string"
+    },
+    "evento": {
+      "type": "string"
+    },
+    "largura": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "profundidade": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "altura": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "area": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "faces_abertas": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "frente",
+          "direita",
+          "fundo",
+          "esquerda"
+        ]
+      }
+    },
+    "materiais": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ambientes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "itens": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "cores": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      }
+    },
+    "logos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "iluminacao": {
+      "type": "string"
+    },
+    "observacoes": {
+      "type": "string"
+    },
+    "quantidades": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      }
+    }
+  }
+}

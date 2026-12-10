@@ -1,0 +1,30 @@
+name: Testes Atlas 3D AI
+on:
+  push:
+    paths:
+      - 'skills/atlas-stand/**'
+      - 'tests/**'
+      - 'requirements-atlas.txt'
+      - '.github/workflows/atlas-skill-tests.yml'
+  pull_request:
+    paths:
+      - 'skills/atlas-stand/**'
+      - 'tests/**'
+      - 'requirements-atlas.txt'
+      - '.github/workflows/atlas-skill-tests.yml'
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-atlas.txt
+      - name: Testar geometria, planta e PDF
+        env:
+          PYTHONPATH: skills/atlas-stand/scripts
+        run: python -m unittest discover -s tests -p 'test_*.py' -v

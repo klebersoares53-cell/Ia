@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "atlas-3d-ai",
+  "version": "0.5.0",
+  "description": "Estudos conceituais de estandes: briefing, cena, perspectivas, planta e PDF.",
+  "author": {
+    "name": "Atlas Tech"
+  },
+  "keywords": [
+    "Blender",
+    "estandes",
+    "cenografia",
+    "3D"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Atlas 3D AI",
+        "shortDescription": "Projetos 3D de estandes",
+        "longDescription": "Envie o briefing e gere layout paramétrico, perspectivas, planta, memorial e PDF conceitual.",
+        "developerName": "Atlas Tech",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "Crie um briefing de estande 5 x 6 m.",
+          "Gere um layout métrico e memorial para meu estande.",
+          "Prepare uma cena editável para Blender."
+        ]
+      }
+    }
+  }
+}
