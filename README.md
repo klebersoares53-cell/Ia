@@ -6,7 +6,7 @@ cotada, memorial e apresentação PDF. A execução é local na máquina selecio
 sem chave de API ou GPU/TPU obrigatória.
 
 ## Para a equipe
-1. Baixe [o pacote Atlas 3D AI v0.5.0](dist/Atlas_3D_AI_Skill_0.5.0.zip).
+1. Baixe [o pacote Atlas 3D AI v0.5.1](dist/Atlas_3D_AI_Skill_0.5.1.zip).
 2. Importe a Skill ou carregue o plugin em um ambiente ChatGPT/Codex que ofereça
    instalação de Skills/plugins personalizados. O pacote tem o manifesto e a
    pasta da Skill. Se só for possível importar a Skill, use a pasta
@@ -26,7 +26,7 @@ python skills/atlas-stand/scripts/atlas_complete.py \
   skills/atlas-stand/examples/exemplo_ficticio_9m2.json --out entrega-demo
 ```
 O processo exige uma pasta de saída nova. ReportLab monta os PDFs; o
-Blender gera cinco PNG de 1600×900, a cena .blend e, quando disponível, GLB.
+Blender Cycles gera cinco PNG Full HD (1920×1080) com materiais físicos, texturas, iluminação e câmeras em perspectiva, além da cena .blend e GLB quando disponível.
 
 **Limites:** geometrias retangulares e biblioteca paramétrica de elementos.
 O PDF é conceitual. Alvará, estabilidade, elétrica, segurança contra incêndio,
